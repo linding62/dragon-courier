@@ -1,0 +1,169 @@
+<!doctype html><meta charset="utf-8"><title>Bake city</title><body style="background:#346">
+<canvas id="c" style="width:100%"></canvas>
+<script src="../shaders.js"></script>
+<script>
+// Baked once: city, parks, piers, shadows. Alpha is 1 on land and 0 on water.
+const BAKE_FS = COMMON_FS + `
+const vec3 SUN = normalize(vec3(-.74,-.52,.42));
+const vec2 SKEW = vec2(.16,.86);
+const float CA=.948, SA=-.317;
+const vec2 LOT=vec2(26.,22.);
+// The SVG's shoreline curve, solved for x.
+float shoreY(float x){
+  if(x<412.){ float t=(-462.+sqrt(max(213444.+320.*(30.-x),0.)))/(-160.); t=clamp(t,-.2,1.); return mix(mix(304.,343.,t),mix(343.,244.,t),t); }
+  if(x<817.){ float t=(-302.+sqrt(91204.-412.*(412.-x)))/206.; return mix(mix(244.,145.,t),mix(145.,126.,t),t); }
+  return mix(126.,112.,(x-817.)/153.);
+}
+// Waterways along the map's river links, so swimming happens in water.
+float canals(vec2 p){
+  return min(min(seg(p,vec2(445,230),vec2(694,268)),seg(p,vec2(569,190),vec2(694,268))),seg(p,vec2(694,268),vec2(842,194)));
+}
+float pier(vec2 p,vec2 c,float ang,float len){ vec2 d=p-c; float s=sin(ang),k=cos(ang); d=vec2(k*d.x+s*d.y,-s*d.x+k*d.y); d.x-=len*.5-6.; return max(abs(d.x)-len*.5,abs(d.y)-7.); }
+float piers(vec2 p){
+  float d=min(pier(p,vec2(317,289),-2.15,58.),pier(p,vec2(569,190),-1.95,74.));
+  d=min(d,pier(p,vec2(252,315),-1.95,44.)); d=min(d,pier(p,vec2(372,262),-2.2,50.));
+  d=min(d,pier(p,vec2(636,160),-1.85,52.)); d=min(d,pier(p,vec2(716,142),-1.8,44.));
+  return min(d,pier(p,vec2(905,122),-1.65,40.)); }
+float land(vec2 p){
+  float l=p.y-shoreY(p.x)+(noise(p*.05)-.5)*5.;
+  l=min(l,canals(p)-12.+(noise(p*.06)-.5)*6.);
+  l=max(l,19.-length(p-vec2(694,268)));
+  float isle=length(p-vec2(445,230));
+  l=min(l,isle-27.); l=max(l,19.-isle+(noise(p*.2)-.5)*4.);
+  return max(l,-piers(p));
+}
+bool isPark(vec2 p){
+  return length(p-vec2(445,230))<26.||length(p-vec2(694,268))<19.||length(p-vec2(215,345))<48.||seg(p,vec2(694,290),vec2(660,430))<9.;
+}
+float flights(vec2 p){
+  return min(min(seg(p,vec2(215,345),vec2(317,289)),seg(p,vec2(317,289),vec2(445,230))),min(seg(p,vec2(445,230),vec2(569,190)),seg(p,vec2(569,190),vec2(842,194)))); }
+float labels(vec2 p){
+  float d=1e3; vec2 c[6]=vec2[6](vec2(215,345),vec2(317,289),vec2(445,230),vec2(569,190),vec2(694,268),vec2(842,194));
+  for(int i=0;i<6;i++) d=min(d,max(abs(p.x-c[i].x)-56.,abs(p.y-c[i].y-18.)-26.)); return d; }
+vec2 grid(vec2 p){ return vec2(CA*p.x+SA*p.y,-SA*p.x+CA*p.y); }
+vec2 ungrid(vec2 g){ return vec2(CA*g.x-SA*g.y,SA*g.x+CA*g.y); }
+// Height of the structure at p; id identifies its lot.
+float height(vec2 p,out vec2 id){
+  vec2 g=grid(p), blk=floor(g/vec2(84.,50.)), b=g-blk*vec2(84.,50.);
+  id=vec2(-1);
+  if(b.x<6.||b.y<6.) return 0.;
+  vec2 li=floor((b-6.)/LOT), lot=blk*vec2(3.,2.)+li;
+  vec2 lo=blk*vec2(84.,50.)+6.+li*LOT, f=(g-lo)/LOT, e=min(f,1.-f); float m=min(e.x,e.y);
+  if(m<.045) return 0.;
+  vec2 c=ungrid(lo+LOT*.5);
+  float inland=c.y-shoreY(c.x);
+  if(inland<12.||land(c)<10.||land(p)<3.||isPark(c)||isPark(p)) return 0.;
+  id=lot;
+  float r=hash(id+3.), tall=smoothstep(-40.,160.,inland);
+  float h=9.+r*r*40.*(.35+tall);
+  if(r>.86) h+=24.*tall+10.;
+  if(length(c-vec2(915,262))<62.) h=34.+r*40.;
+  float clear=min(flights(c),min(canals(c)-8.,labels(c)+6.));
+  h=min(h,max(4.,(clear-6.)*.75));
+  if(h>26.&&m<.17) h*=.66+.2*hash(id+8.);
+  if(h>44.&&m>.36) h+=7.;
+  return h;
+}
+float H(vec2 p){ vec2 i; return height(p,i); }
+float trees(vec2 p){ float best=0.; vec2 c0=floor(p/5.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 c=c0+vec2(x,y);
+  vec2 o=c+.5+(vec2(hash(c),hash(c+7.))-.5)*.95; float R=.42+.4*hash(c+4.), d2=length(p/5.-o)/R; if(hash(c+2.)>.18) best=max(best,sqrt(max(0.,1.-d2*d2))*(.6+.5*R)+.10*(noise(p*2.2)-.5)*step(d2,1.)); } return best; }
+vec4 shade(vec2 sp){
+  float z=88.; vec2 p=sp; bool hit=false; float dz=.8;
+  for(int i=0;i<111;i++){ p=sp+SKEW*z; if(H(p)>=z){hit=true;break;} z-=dz; if(z<=.4)break; }
+  if(hit){ float a=z,b=z+dz; for(int i=0;i<5;i++){ float m=(a+b)*.5; if(H(sp+SKEW*m)>=m)a=m;else b=m; } z=a; p=sp+SKEW*z; } else { z=0.; p=sp; }
+  float l=land(p); if(!hit&&l<=0.) return vec4(0);
+  vec3 col; vec2 id; float h=height(p,id);
+  float sh=0.; for(int k=0;k<4;k++){ vec3 L=normalize(SUN+vec3(float(k%2)-.5,float(k/2)-.5,0.)*.11); float s1=1.;
+    for(int i=1;i<30;i++){ float t=float(i)*2.2; vec3 q=vec3(p,z+.6)+L*t; if(q.z>92.)break; if(H(q.xy)>q.z){s1=0.;break;} } sh+=s1*.25; }
+  vec3 sun=vec3(1.5,.86,.46)*sh, amb=vec3(.20,.30,.38);
+  if(hit){
+    float r=hash(id+21.);
+    vec3 base=mix(mix(vec3(.33,.20,.15),vec3(.40,.35,.30),step(.35,r)),vec3(.20,.28,.33),step(.7,r));
+    vec2 gp=grid(p);
+    if(h-z>.16){
+      vec2 gi=grid(sp+SKEW*(z-.25)),go=grid(sp+SKEW*(z+.12));
+      bool xface=H(ungrid(vec2(go.x,gi.y)))<z&&H(ungrid(vec2(gi.x,go.y)))>=z;
+      float u=xface?gp.y:gp.x; vec2 w=vec2(u/2.6,z/3.3),wi=floor(w),wf=fract(w);
+      float win=step(.22,wf.x)*step(wf.x,.78)*step(.25,wf.y)*step(wf.y,.78)*step(2.,z);
+      float on=step(.60,hash(wi+id*17.));
+      vec3 glow=mix(vec3(1.,.66,.28),vec3(.72,.88,1.),step(.82,hash(wi+id*5.)));
+      col=base*(amb*(xface?.75:1.1)+vec3(.16,.11,.07))*(.55+.45*smoothstep(0.,22.,z));
+      col=mix(col,col*.45+vec3(.02,.05,.07),win);
+      col+=glow*win*on*(.35+.65*hash(wi+id))*.95;
+      col+=vec3(.17,.10,.035)*exp(-z*.22);
+    } else {
+      col=base*1.15*(.8+.4*noise(p*1.4))*(amb+sun*SUN.z*1.15);
+      col*=1.-.16*step(.80,hash(floor(gp/2.2)+id));
+      if(h>44.&&length(fract(gp/4.)-.5)<.12) col+=vec3(1.3,.1,.06);
+    }
+  } else {
+    vec2 g=grid(p), b=mod(g,vec2(84.,50.));
+    float ao=1.; for(int i=0;i<6;i++){ float a=float(i)*1.047; ao-=.085*smoothstep(3.,24.,H(p+vec2(cos(a),sin(a))*6.)); }
+    if(isPark(p)){
+      float t=trees(p),t2=trees(p+vec2(1.2,1.2));
+      col=mix(vec3(.08,.11,.05),mix(vec3(.06,.19,.07),vec3(.20,.31,.09),noise(p*.13)),t)*(amb*1.2+sun*.75)*(1.+.9*(t-t2));
+      col*=.8+.4*noise(p*.8);
+    } else if(piers(p)<0.){
+      float pl=smoothstep(.0,.25,fract((p.x*.5+p.y)*.35)); col=vec3(.34,.27,.20)*(.75+.25*pl)*(.8+.4*noise(p))*(amb+sun*.62);
+    } else {
+      bool road=b.x<6.||b.y<6.;
+      col=(road?vec3(.10,.105,.115):vec3(.22,.21,.20))*(.8+.4*noise(p*.9))*(amb+sun*.55);
+      if(road){
+        float lane=b.x<6.?b.x:b.y, along=b.x<6.?g.y:g.x;
+        float car=step(.80,hash(vec2(floor(along/3.4),floor(lane/2.5)+floor((b.x<6.?g.x:g.y)/50.)*7.)));
+        float spot=smoothstep(.5,.1,abs(fract(along/3.4)-.5))*smoothstep(1.2,.2,abs(mod(lane,2.5)-1.25));
+        col+=(lane<2.5?vec3(1.,.82,.5):vec3(1.,.14,.06))*car*spot*.75+vec3(.12,.066,.022);
+      }
+    }
+    col*=ao;
+    col+=vec3(.30,.165,.06)*smoothstep(2.2,0.,abs(l-2.))*step(.5,noise(p*.4));
+    col=mix(col,vec3(.24,.22,.18),smoothstep(1.8,.2,l)*.7);
+  }
+  return vec4(col*mix(1.,.5,smoothstep(20.,-8.,labels(sp))),1.);
+}
+void main(){
+  vec4 c=vec4(0); vec2 px=vec2(1000,500)/uRes, m=mapXY();
+  for(int i=0;i<9;i++) c+=shade(m+(vec2(i%3,i/3)-1.)/3.*px);
+  vec3 k=c.a>0.?c.rgb/c.a:vec3(0);
+  k*=1.55; k=k/(1.+k*.55); k=pow(k,vec3(.80));
+  frag=vec4(k,c.a/9.);
+}`;
+
+
+// Renders the city once, in tiles, and offers it as public/city.webp (2000 x 1000, alpha = land).
+const W = 2000, H = 1000, T = 100;
+async function bakeCity() {
+  const gl = document.createElement('canvas').getContext('webgl2'), p = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, FULL_VS], [gl.FRAGMENT_SHADER, BAKE_FS]]) {
+    const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p); gl.useProgram(p); gl.bindVertexArray(gl.createVertexArray());
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  const tex = gl.getParameter(gl.TEXTURE_BINDING_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.viewport(0, 0, W, H); gl.uniform2f(gl.getUniformLocation(p, 'uRes'), W, H); gl.enable(gl.SCISSOR_TEST);
+  const px = new Uint8Array(W * H * 4), one = new Uint8Array(4);
+  for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) {
+    gl.scissor(x, y, T, T); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+    await new Promise(r => setTimeout(r));
+  }
+  // The first row can come back half-drawn on some drivers, so it is drawn again.
+  for (let x = 0; x < W; x += T) { gl.scissor(x, 0, T, T); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish(); await new Promise(r => setTimeout(r, 30)); }
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const c = document.getElementById('c'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), im = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+  g.putImageData(im, 0, 0);
+  return new Promise(r => c.toBlob(r, 'image/webp', .9));
+}
+const done = bakeCity().then(b => {
+  const a = document.createElement('a'); a.download = 'city.webp'; a.href = URL.createObjectURL(b); a.textContent = 'Save city.webp'; document.body.append(a);
+  return b;
+});
+</script>

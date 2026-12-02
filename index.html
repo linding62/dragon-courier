@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dragon Courier</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Dragon Courier</h1>
+  <p>Deliver 50 cheeseburgers from Pier 60 to <b>Hudson Yards</b> in two moves. Fly green routes, swim blue ones, and dodge what is in the way. The direct flight is one move, through a storm.</p>
+</header>
+<main>
+  <section class="board" aria-label="Map: choose a stop to move to">
+    <div class="map">
+      <canvas id="world"></canvas>
+      <img class="chart" src="public/west-side-waterfront.svg" alt="">
+      <svg id="overlay" viewBox="0 0 1000 500"></svg>
+      <canvas id="hero"></canvas>
+    </div>
+    <div class="courier">
+      <div><small>Your courier</small><strong>Brindle</strong><span>Skyway specialist. Cargo: 50 cheeseburgers.</span></div>
+      <img id="portrait" alt="Brindle, a green dragon carrying parcels">
+    </div>
+  </section>
+  <aside>
+    <div id="status" role="status"></div>
+    <div class="moves"><span>Moves remaining</span> <b id="moves"></b></div>
+    <div id="choices" aria-label="Legal moves"></div>
+    <ol id="log" aria-label="Event log" tabindex="0"></ol>
+    <button id="restart">Restart</button>
+  </aside>
+</main>
+<div id="travel" hidden>
+  <canvas id="view3d" aria-label="3D flight: steer around the obstacles"></canvas>
+  <div id="flash"></div>
+  <div class="leg"><strong id="legName"></strong><div class="bar"><i id="legBar"></i></div><span id="legLeft"></span></div>
+  <div class="vitals"><span id="legHealth" role="img"></span><button id="legRestart">Restart</button></div>
+  <svg class="mini" viewBox="0 0 1000 500" aria-hidden="true"><image href="public/west-side-waterfront.svg" width="1000" height="500"/><circle id="miniDot" r="20"/></svg>
+  <p id="legHelp"></p>
+</div>
+<script src="game.js"></script>
+<script src="course.js"></script>
+<script src="art-data.js"></script>
+<script src="shaders.js"></script>
+<script src="scene.js"></script>
+<script src="models.js"></script>
+<script src="shaders3d.js"></script>
+<script src="travel.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
