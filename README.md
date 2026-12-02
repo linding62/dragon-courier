@@ -10,7 +10,9 @@ A dragon has to deliver 50 cheeseburgers from Pier 60 to Hudson Yards on Manhatt
 
 ## Play
 
-No install and no build step. Open `index.html` in Chrome or Edge (it works straight from the file), or serve the folder:
+**Play in your browser: https://linding62.github.io/dragon-courier/**
+
+To run it locally there is no install and no build step. Open `index.html` in Chrome or Edge (it works straight from the file), or serve the folder:
 
 ```
 python -m http.server 5000
