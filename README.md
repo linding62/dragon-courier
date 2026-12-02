@@ -1,5 +1,7 @@
 # Dragon Courier
 
+**▶ Play now: [linding62.github.io/dragon-courier](https://linding62.github.io/dragon-courier/)**
+
 A small browser game made for the AI Dev NYC 2026 Game Night Hackathon.
 
 A dragon has to deliver 50 cheeseburgers from Pier 60 to Hudson Yards on Manhattan's west side, in at most two moves. Each move is a real-time 3D leg: fly over the city or swim up the Hudson, and steer around cranes, helicopters, balloons, barges, ferries and pilings. Three collisions and the cargo is lost.
